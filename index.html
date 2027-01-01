@@ -354,4 +354,495 @@
       scaleSlider.value = state.scale;
       document.getElementById('val-scale').textContent = state.scale === 100 ? '100% (Exact)' : `${state.scale}%`;
       document.getElementById('val-zOffset').textContent = (state.zOffset >= 0 ? '+' : '') + state.zOffset.toFixed(2);
-      document.getElementById('val-layerHeight').textContent = s
+      document.getElementById('val-layerHeight').textContent = state.layerHeight.toFixed(2);
+      document.getElementById('val-walls').textContent = state.walls;
+      document.getElementById('val-infill').textContent = state.infill + '%';
+      document.getElementById('val-speed').textContent = state.speed;
+      document.getElementById('val-nozzle').textContent = state.nozzle + '°';
+      document.getElementById('val-bed').textContent = state.bed + '°';
+      document.getElementById('nozzleBtn').textContent = state.nozzleSize.toFixed(1) + ' mm';
+      document.getElementById('nozzleBtn').classList.toggle('on', state.nozzleSize === 0.6);
+      document.getElementById('brimBtn').textContent = state.brim ? 'ON' : 'OFF';
+      document.getElementById('brimBtn').classList.toggle('on', state.brim);
+      document.getElementById('reinforceBtn').textContent = state.reinforce ? 'ON' : 'OFF';
+      document.getElementById('reinforceBtn').classList.toggle('on', state.reinforce);
+      document.getElementById('adaptiveBtn').textContent = state.adaptive ? 'ON' : 'OFF';
+      document.getElementById('adaptiveBtn').classList.toggle('on', state.adaptive);
+    }
+
+    window.onScaleSlide = function(val) {
+      state.scale = parseInt(val, 10);
+      document.getElementById('val-scale').textContent = state.scale === 100 ? '100% (Exact)' : `${state.scale}%`;
+      updatePreview();
+    };
+    window.resetScale = function() { state.scale = 100; renderValues(); updatePreview(); };
+    window.toggleBrim = function() { state.brim = !state.brim; renderValues(); };
+    window.toggleReinforce = function() { state.reinforce = !state.reinforce; renderValues(); };
+    window.toggleAdaptive = function() { state.adaptive = !state.adaptive; renderValues(); };
+    window.toggleNozzle = function() {
+      state.nozzleSize = state.nozzleSize === 0.4 ? 0.6 : 0.4;
+      if (state.nozzleSize === 0.4 && state.layerHeight > 0.28) state.layerHeight = 0.28;
+      if (state.nozzleSize === 0.6 && state.layerHeight < 0.20) state.layerHeight = 0.32;
+      renderValues(); updateQuickEstimate();
+    };
+    window.adjLayer = function(delta) {
+      const maxLh = state.nozzleSize === 0.6 ? 0.40 : 0.28;
+      state.layerHeight = Math.max(0.08, Math.min(maxLh, +(state.layerHeight + delta).toFixed(2)));
+      renderValues(); updateQuickEstimate();
+    };
+    window.adj = function(key, delta, min, max) {
+      state[key] = Math.max(min, Math.min(max, +(state[key] + delta).toFixed(2)));
+      renderValues(); updateQuickEstimate();
+    };
+
+    function recenterMesh(tris) {
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (const t of tris) {
+        for (let i = 0; i < 9; i += 3) {
+          if (t[i] < minX) minX = t[i]; if (t[i] > maxX) maxX = t[i];
+          if (t[i+1] < minY) minY = t[i+1]; if (t[i+1] > maxY) maxY = t[i+1];
+          if (t[i+2] < minZ) minZ = t[i+2]; if (t[i+2] > maxZ) maxZ = t[i+2];
+        }
+      }
+      const dx = (BED_W / 2) - (minX + maxX) / 2;
+      const dy = (BED_D / 2) - (minY + maxY) / 2;
+      const dz = -minZ;
+      for (const t of tris) {
+        t[0] += dx; t[3] += dx; t[6] += dx;
+        t[1] += dy; t[4] += dy; t[7] += dy;
+        t[2] += dz; t[5] += dz; t[8] += dz;
+      }
+      return { tris, sizeX: maxX - minX, sizeY: maxY - minY, sizeZ: maxZ - minZ };
+    }
+
+    window.rotateZ90 = function() {
+      if (!rawMesh) return;
+      const cx = BED_W / 2, cy = BED_D / 2;
+      for (const t of rawMesh.tris) {
+        for (let i = 0; i < 9; i += 3) {
+          const x = t[i] - cx, y = t[i + 1] - cy;
+          t[i] = -y + cx; t[i + 1] = x + cy;
+        }
+      }
+      rawMesh = recenterMesh(rawMesh.tris); updatePreview();
+    };
+    window.flipX180 = function() {
+      if (!rawMesh) return;
+      const cy = BED_D / 2;
+      for (const t of rawMesh.tris) {
+        for (let i = 0; i < 9; i += 3) {
+          t[i + 1] = -(t[i + 1] - cy) + cy; t[i + 2] = -t[i + 2];
+        }
+      }
+      rawMesh = recenterMesh(rawMesh.tris); updatePreview();
+    };
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        Object.assign(state, PRESETS[btn.dataset.preset]);
+        renderValues(); updateQuickEstimate();
+      });
+    });
+
+    function parseSTL(buffer) {
+      const view = new DataView(buffer);
+      let isBinary = buffer.byteLength >= 84 && (84 + view.getUint32(80, true) * 50 === buffer.byteLength);
+      const tris = [];
+      if (isBinary) {
+        const count = view.getUint32(80, true);
+        let off = 84;
+        for (let i = 0; i < count; i++) {
+          off += 12;
+          const ax = view.getFloat32(off, true), ay = view.getFloat32(off + 4, true), az = view.getFloat32(off + 8, true); off += 12;
+          const bx = view.getFloat32(off, true), by = view.getFloat32(off + 4, true), bz = view.getFloat32(off + 8, true); off += 12;
+          const cx = view.getFloat32(off, true), cy = view.getFloat32(off + 4, true), cz = view.getFloat32(off + 8, true); off += 14;
+          tris.push([ax, ay, az, bx, by, bz, cx, cy, cz]);
+        }
+      } else {
+        const text = new TextDecoder().decode(buffer);
+        const re = /vertex\s+([-+]?\d*\.\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.\d+(?:[eE][-+]?\d+)?)/g;
+        const pts = []; let m;
+        while ((m = re.exec(text)) !== null) {
+          pts.push([parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])]);
+          if (pts.length === 3) { tris.push([pts[0][0], pts[0][1], pts[0][2], pts[1][0], pts[1][1], pts[1][2], pts[2][0], pts[2][1], pts[2][2]]); pts.length = 0; }
+        }
+      }
+      if (!tris.length) throw new Error('No triangles found in STL file.');
+      return recenterMesh(tris);
+    }
+
+    function readBuffer(file) {
+      if (file.arrayBuffer) return file.arrayBuffer();
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('FileReader failed'));
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function loadSTLBuffer(name, buf) {
+      selectedName = name;
+      rawMesh = parseSTL(buf);
+      state.scale = 100;
+      renderValues();
+      updatePreview();
+      sliceBtn.disabled = false;
+      setStatus(`Loaded ${name} (${rawMesh.sizeX.toFixed(1)}×${rawMesh.sizeY.toFixed(1)}×${rawMesh.sizeZ.toFixed(1)} mm)`, 'ok');
+    }
+
+    const fileInput = document.getElementById('fileInput');
+    async function onFilePicked(e) {
+      const files = e.target.files;
+      alert('EVENT FIRED: ' + (files ? files.length : 0) + ' file(s)');
+      if (!files || !files.length) {
+        setStatus('Picker returned 0 files. Try picking from Files → Downloads.', 'err');
+        return;
+      }
+      const file = files[0];
+      setStatus(`Picked: ${file.name} (${(file.size / 1024).toFixed(1)} KB)…`, 'busy');
+      stlListEl.innerHTML = ''; downloadBtn.style.display = 'none'; statsGrid.style.display = 'none'; lastGcode = null;
+      try {
+        const buf = await readBuffer(file);
+        if (file.name.toLowerCase().endsWith('.zip')) {
+          if (typeof JSZip === 'undefined') throw new Error('JSZip not loaded (check internet).');
+          setStatus(`Unzipping ${file.name}…`, 'busy');
+          const zip = await JSZip.loadAsync(buf);
+          const stls = Object.values(zip.files).filter(f => !f.dir && f.name.toLowerCase().endsWith('.stl')).sort((a, b) => b.name.localeCompare(a.name));
+          if (!stls.length) { setStatus('No .stl files found inside that ZIP.', 'err'); return; }
+          stls.forEach((entry, idx) => {
+            const base = entry.name.split('/').pop();
+            const btn = document.createElement('button');
+            btn.className = 'stl-btn' + (idx === 0 ? ' active' : '');
+            btn.textContent = base;
+            btn.onclick = async () => {
+              document.querySelectorAll('.stl-btn').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+              loadSTLBuffer(base, await entry.async('arraybuffer'));
+            };
+            stlListEl.appendChild(btn);
+          });
+          loadSTLBuffer(stls[0].name.split('/').pop(), await stls[0].async('arraybuffer'));
+        } else {
+          loadSTLBuffer(file.name, buf);
+        }
+      } catch (err) {
+        setStatus('Load error: ' + err.message, 'err');
+      }
+    }
+    fileInput.addEventListener('change', onFilePicked);
+
+    function intersectTriZ(t, z) {
+      const pts = [];
+      const edges = [[0, 1], [1, 2], [2, 0]];
+      for (const [i, j] of edges) {
+        const x1 = t[i * 3], y1 = t[i * 3 + 1], z1 = t[i * 3 + 2];
+        const x2 = t[j * 3], y2 = t[j * 3 + 1], z2 = t[j * 3 + 2];
+        if ((z1 < z && z2 >= z) || (z2 < z && z1 >= z)) {
+          const r = (z - z1) / (z2 - z1);
+          pts.push([x1 + r * (x2 - x1), y1 + r * (y2 - y1)]);
+        }
+      }
+      return pts.length === 2 ? pts : null;
+    }
+
+    function buildLoops(segs) {
+      const EPS = 0.08;
+      const keyOf = p => `${Math.round(p[0] / 0.1)},${Math.round(p[1] / 0.1)}`;
+      const buckets = new Map();
+      const addTo = (k, idx) => { let a = buckets.get(k); if (!a) { a = []; buckets.set(k, a); } a.push(idx); };
+      for (let i = 0; i < segs.length; i++) {
+        addTo(keyOf(segs[i][0]), i);
+        addTo(keyOf(segs[i][1]), i);
+      }
+
+      const used = new Uint8Array(segs.length);
+      const loops = [];
+      for (let i = 0; i < segs.length; i++) {
+        if (used[i]) continue;
+        used[i] = 1;
+        const loop = [segs[i][0], segs[i][1]];
+        let extended = true;
+        while (extended) {
+          extended = false;
+          const tail = loop[loop.length - 1];
+          const gx = Math.round(tail[0] / 0.1), gy = Math.round(tail[1] / 0.1);
+          let bestJ = -1, bestRev = false, bestD = EPS;
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              const list = buckets.get(`${gx + dx},${gy + dy}`);
+              if (!list) continue;
+              for (const j of list) {
+                if (used[j]) continue;
+                const d1 = Math.hypot(segs[j][0][0] - tail[0], segs[j][0][1] - tail[1]);
+                const d2 = Math.hypot(segs[j][1][0] - tail[0], segs[j][1][1] - tail[1]);
+                if (d1 < bestD) { bestD = d1; bestJ = j; bestRev = false; }
+                if (d2 < bestD) { bestD = d2; bestJ = j; bestRev = true; }
+              }
+            }
+          }
+          if (bestJ >= 0) {
+            used[bestJ] = 1;
+            loop.push(bestRev ? segs[bestJ][0] : segs[bestJ][1]);
+            extended = true;
+          }
+        }
+        if (loop.length >= 3) {
+          let area = 0;
+          for (let k = 0; k < loop.length; k++) {
+            const p1 = loop[k], p2 = loop[(k + 1) % loop.length];
+            area += (p1[0] * p2[1] - p2[0] * p1[1]);
+          }
+          if (area < 0) loop.reverse();
+          loops.push(loop);
+        }
+      }
+      return loops;
+    }
+
+    function alignSeamBack(loop) {
+      if (loop.length < 4) return loop;
+      let bestI = 0, maxY = -Infinity;
+      for (let i = 0; i < loop.length; i++) {
+        if (loop[i][1] > maxY) { maxY = loop[i][1]; bestI = i; }
+      }
+      return loop.slice(bestI).concat(loop.slice(0, bestI));
+    }
+
+    function shrinkLoop(loop, dist) {
+      const n = loop.length;
+      if (n < 3) return loop;
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const prev = loop[(i - 1 + n) % n];
+        const curr = loop[i];
+        const next = loop[(i + 1) % n];
+        const dx1 = curr[0] - prev[0], dy1 = curr[1] - prev[1];
+        const dx2 = next[0] - curr[0], dy2 = next[1] - curr[1];
+        const l1 = Math.hypot(dx1, dy1) || 1, l2 = Math.hypot(dx2, dy2) || 1;
+        const nx = -(dy1 / l1 + dy2 / l2), ny = (dx1 / l1 + dx2 / l2);
+        const nl = Math.hypot(nx, ny) || 1;
+        out.push([curr[0] + (nx / nl) * dist, curr[1] + (ny / nl) * dist]);
+      }
+      return out;
+    }
+
+    sliceBtn.addEventListener('click', async () => {
+      if (!rawMesh) return;
+      sliceBtn.disabled = true; downloadBtn.style.display = 'none'; statsGrid.style.display = 'none';
+      progWrap.style.display = 'block'; progBar.style.width = '5%';
+      setStatus(`Slicing v4.2 (${state.scale}% scale)…`, 'busy');
+      await new Promise(r => setTimeout(r, 20));
+
+      try {
+        const s = state.scale / 100;
+        const noz = state.nozzleSize;
+        const cxBed = BED_W / 2, cyBed = BED_D / 2;
+        const scaledTris = rawMesh.tris.map(t => [
+          cxBed + (t[0] - cxBed) * s, cyBed + (t[1] - cyBed) * s, t[2] * s,
+          cxBed + (t[3] - cxBed) * s, cyBed + (t[4] - cyBed) * s, t[5] * s,
+          cxBed + (t[6] - cxBed) * s, cyBed + (t[7] - cyBed) * s, t[8] * s
+        ]);
+        const sizeX = rawMesh.sizeX * s, sizeY = rawMesh.sizeY * s, sizeZ = rawMesh.sizeZ * s;
+        const minX = cxBed - sizeX / 2, maxX = cxBed + sizeX / 2;
+        const minY = cyBed - sizeY / 2, maxY = cyBed + sizeY / 2;
+        const baseSpan = Math.max(1, sizeX, sizeY);
+
+        const filArea = Math.PI * Math.pow(FILAMENT_D / 2, 2);
+        const feedTravel = 95 * 60;
+        const firstLh = noz === 0.6 ? 0.24 : 0.20;
+        const zOff = state.zOffset;
+
+        const out = [
+          `; A350 Pocket Slicer v4.2`,
+          `; Model: ${selectedName} (${state.scale}%) | Nozzle: ${noz}mm | Walls: ${state.walls}`,
+          `; First Layer: ${firstLh.toFixed(2)}mm | Z-Offset: ${(zOff >= 0 ? '+' : '') + zOff.toFixed(2)}mm`,
+          `; Size: ${sizeX.toFixed(1)} x ${sizeY.toFixed(1)} x ${sizeZ.toFixed(1)} mm`,
+          `M107`, `M104 S${state.nozzle} T0`, `M140 S${state.bed} T0`,
+          `G90`, `M83`, `G28`, `M190 S${state.bed} T0`, `M109 S${state.nozzle} T0`,
+          `G92 E0`, `G1 Z${(2.0 + zOff).toFixed(3)} F1200`
+        ];
+
+        let totalPrintSec = 150, totalExtrudeMm = 0, curX = cxBed, curY = cyBed, retractCount = 0;
+
+        function moveTo(x, y, doRetract) {
+          const dist = Math.hypot(x - curX, y - curY);
+          if (dist < 0.05) return;
+          if (doRetract && dist > 3.5) {
+            out.push(`G1 E-1.4 F2700`, `G0 X${x.toFixed(2)} Y${y.toFixed(2)} F${feedTravel}`, `G1 E1.4 F2700`);
+            totalPrintSec += (dist / 95) + 0.14;
+            retractCount++;
+          } else {
+            out.push(`G0 X${x.toFixed(2)} Y${y.toFixed(2)} F${feedTravel}`);
+            totalPrintSec += (dist / 95);
+          }
+          curX = x; curY = y;
+        }
+
+        function printTo(x, y, ePerMm, speedMmS, f) {
+          const len = Math.hypot(x - curX, y - curY);
+          if (len < 0.03) return;
+          const e = len * ePerMm;
+          out.push(`G1 X${x.toFixed(2)} Y${y.toFixed(2)} E${e.toFixed(4)} F${f}`);
+          curX = x; curY = y; totalExtrudeMm += e;
+          const effSpeed = Math.max(8, speedMmS * (len < 2 ? 0.52 : 0.78));
+          totalPrintSec += len / effSpeed;
+        }
+
+        if (state.brim) {
+          const ePerMmFirst = ((noz * firstLh) / filArea) * 1.05;
+          const rx = sizeX / 2 + 2.5, ry = sizeY / 2 + 2.5;
+          out.push(`;BRIM`, `G1 Z${(firstLh + zOff).toFixed(3)} F1200`);
+          for (let ring = 0; ring < 3; ring++) {
+            const ox = rx + ring * (noz * 1.1), oy = ry + ring * (noz * 1.1);
+            for (let i = 0; i <= 48; i++) {
+              const ang = (i / 48) * Math.PI * 2;
+              const px = cxBed + Math.cos(ang) * ox, py = cyBed + Math.sin(ang) * oy;
+              if (i === 0) moveTo(px, py, false);
+              else printTo(px, py, ePerMmFirst, 22, 22 * 60);
+            }
+          }
+        }
+
+        let z = 0, l = 0;
+        const solidLayers = 3;
+        const maxAdaptLh = noz === 0.6 ? 0.36 : 0.26;
+
+        while (z < sizeZ) {
+          let lh = l === 0 ? Math.max(firstLh, state.layerHeight) : state.layerHeight;
+          if (state.adaptive && l > 1) {
+            const frac = z / sizeZ;
+            lh = frac > 0.72 ? 0.12 : (frac < 0.55 ? Math.max(state.layerHeight, maxAdaptLh) : state.layerHeight);
+          }
+          if (z + lh > sizeZ) lh = Math.max(0.08, sizeZ - z);
+          const zMid = z + lh * 0.5;
+          z += lh; l++;
+
+          const segs = [];
+          let lMinX = Infinity, lMaxX = -Infinity, lMinY = Infinity, lMaxY = -Infinity;
+          for (let i = 0; i < scaledTris.length; i++) {
+            const seg = intersectTriZ(scaledTris[i], zMid);
+            if (seg) {
+              segs.push(seg);
+              for (const p of seg) {
+                if (p[0] < lMinX) lMinX = p[0]; if (p[0] > lMaxX) lMaxX = p[0];
+                if (p[1] < lMinY) lMinY = p[1]; if (p[1] > lMaxY) lMaxY = p[1];
+              }
+            }
+          }
+          if (!segs.length) continue;
+
+          const maxFlowSpeed = MAX_VOL_FLOW / (noz * lh);
+          const isFirst = l === 1;
+          let outerSpd = isFirst ? 22 : Math.min(state.speed * 0.78, 40, maxFlowSpeed);
+          let innerSpd = isFirst ? 22 : Math.min(state.speed * 1.1, 58, maxFlowSpeed);
+          let infillSpd = isFirst ? 25 : Math.min(state.speed * 1.4, 78, maxFlowSpeed);
+
+          const loops = buildLoops(segs).map(alignSeamBack);
+          let estLayerLen = 0;
+          for (const lp of loops) for (let p = 1; p < lp.length; p++) estLayerLen += Math.hypot(lp[p][0] - lp[p-1][0], lp[p][1] - lp[p-1][1]);
+          const estSec = (estLayerLen * state.walls) / Math.max(10, outerSpd);
+          if (!isFirst && estSec < MIN_LAYER_SEC && estSec > 0.2) {
+            const slowScale = Math.max(0.4, estSec / MIN_LAYER_SEC);
+            outerSpd *= slowScale; innerSpd *= slowScale; infillSpd *= slowScale;
+          }
+
+          const layerSpan = Math.max(lMaxX - lMinX, lMaxY - lMinY);
+          const isNarrow = state.reinforce && layerSpan > 0 && layerSpan < baseSpan * 0.45 && z < sizeZ * 0.85;
+          const effInfill = isNarrow ? Math.min(80, state.infill * 2) : state.infill;
+          const infillStep = effInfill > 0 ? Math.max(noz, noz / (effInfill / 100)) : 0;
+
+          const flowMult = isFirst ? 1.05 : 1.0;
+          const ePerMm = ((noz * lh) / filArea) * flowMult;
+          out.push(`;LAYER:${l} H:${lh.toFixed(2)}${isNarrow ? ' REINFORCED' : ''}`, `G92 E0`);
+          if (l === 2) out.push(`M106 S255`);
+          out.push(`G1 Z${(z + zOff).toFixed(3)} F1200`);
+          totalPrintSec += 0.25;
+
+          for (const outerLoop of loops) {
+            for (let w = state.walls - 1; w >= 0; w--) {
+              const path = w === 0 ? outerLoop : shrinkLoop(outerLoop, w * noz * 0.95);
+              if (path.length < 3) continue;
+              const spd = w === 0 ? outerSpd : innerSpd;
+              const f = Math.round(spd * 60);
+              moveTo(path[0][0], path[0][1], true);
+              for (let p = 1; p < path.length; p++) {
+                printTo(path[p][0], path[p][1], ePerMm, spd, f);
+              }
+              printTo(path[0][0], path[0][1], ePerMm, spd, f);
+            }
+          }
+
+          const isSolid = l <= solidLayers || z >= sizeZ - (solidLayers * lh);
+          const step = isSolid ? noz * 1.1 : infillStep;
+          if (step > 0) {
+            const useY = l % 2 === 1;
+            const minV = useY ? minX : minY, maxV = useY ? maxX : maxY;
+            let zigFlip = false;
+            const spd = isSolid ? innerSpd : infillSpd;
+            const f = Math.round(spd * 60);
+            for (let v = minV + step; v < maxV; v += step) {
+              const hits = [];
+              for (const seg of segs) {
+                const p1 = seg[0], p2 = seg[1];
+                const a = useY ? p1[0] : p1[1], b = useY ? p2[0] : p2[1];
+                if ((a < v && b >= v) || (b < v && a >= v)) {
+                  const r = (v - a) / (b - a);
+                  hits.push(useY ? p1[1] + r * (p2[1] - p1[1]) : p1[0] + r * (p2[0] - p1[0]));
+                }
+              }
+              hits.sort((x, y) => x - y);
+              for (let k = 0; k + 1 < hits.length; k += 2) {
+                const len = hits[k + 1] - hits[k];
+                if (len < 1.0) continue;
+                let x1 = useY ? v : hits[k], y1 = useY ? hits[k] : v;
+                let x2 = useY ? v : hits[k + 1], y2 = useY ? hits[k + 1] : v;
+                if (zigFlip) { const tx = x1, ty = y1; x1 = x2; y1 = y2; x2 = tx; y2 = ty; }
+                moveTo(x1, y1, false);
+                printTo(x2, y2, ePerMm, spd, f);
+                zigFlip = !zigFlip;
+              }
+            }
+          }
+
+          if (l % 10 === 0) {
+            const pct = Math.min(99, Math.round((z / sizeZ) * 100));
+            progBar.style.width = pct + '%';
+            setStatus(`Slicing layer ${l} (${pct}%)…`, 'busy');
+            await new Promise(r => setTimeout(r, 0));
+          }
+        }
+
+        out.push(`M107`, `G91`, `G1 Z10 F1200`, `G90`, `G28 X Y`, `M104 S0 T0`, `M140 S0 T0`, `M84`);
+        lastGcode = out.join('\n');
+        progBar.style.width = '100%';
+
+        const grams = (totalExtrudeMm * PLA_G_PER_MM).toFixed(1);
+        const meters = (totalExtrudeMm / 1000).toFixed(1);
+        const timeStr = fmtTime(totalPrintSec);
+        document.getElementById('statTime').textContent = `~${timeStr}`;
+        document.getElementById('statFil').textContent = `${grams}g (${meters}m)`;
+        document.getElementById('statLayers').textContent = `${l}L · ${retractCount} retr.`;
+        statsGrid.style.display = 'grid';
+        estPill.textContent = `~${timeStr} · ${grams}g`;
+        setStatus(`Done! v4.2 sliced ${l} layers (${retractCount} retractions, Z-off ${(zOff >= 0 ? '+' : '') + zOff.toFixed(2)}).`, 'ok');
+        downloadBtn.style.display = 'block';
+      } catch (err) {
+        setStatus('Slice failed: ' + err.message, 'err');
+      } finally { sliceBtn.disabled = false; }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!lastGcode) return;
+      const outName = selectedName.replace(/\.stl$/i, '') + `_${state.scale}pct_v4_2_A350.gcode`;
+      const url = URL.createObjectURL(new Blob([lastGcode], { type: 'application/octet-stream' }));
+      const a = document.createElement('a'); a.href = url; a.download = outName;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      setStatus(`Saved ${outName}. Copy to your FAT32 USB drive.`, 'ok');
+    });
+  </script>
+</body>
+</html>

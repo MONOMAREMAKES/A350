@@ -30,4 +30,328 @@
     .stl-btn { width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0f1623; color: var(--text); font-size: 0.88rem; }
     .stl-btn.active { border-color: var(--accent); background: #0c2238; }
 
-    #previewWrap { width: 100%;
+    #previewWrap { width: 100%; height: 220px; border-radius: 12px; overflow: hidden; background: #090d14; border: 1px solid var(--border); position: relative; touch-action: none; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.8rem; }
+    #previewDims { position: absolute; bottom: 8px; left: 10px; font-size: 0.72rem; color: var(--accent); background: rgba(11,15,23,0.85); padding: 3px 8px; border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums; }
+    #estPill { position: absolute; top: 8px; left: 10px; font-size: 0.72rem; color: #fde68a; background: rgba(11,15,23,0.85); padding: 3px 8px; border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums; display: none; }
+    .mini-btn { font-size: 0.72rem; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: #1e293b; color: var(--text); cursor: pointer; }
+    .cam-reset { position: absolute; top: 8px; right: 10px; }
+    .transform-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .slider-wrap { margin-top: 12px; padding-top: 10px; border-top: 1px solid #1e293b; }
+    .slider-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.88rem; }
+    .slider-head strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; -webkit-appearance: none; appearance: none; height: 8px; border-radius: 99px; background: #1e293b; outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); border: 2px solid #0b0f17; cursor: pointer; }
+
+    .presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .preset-btn { padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border); background: #0f1623; color: var(--text); font-size: 0.8rem; font-weight: 600; text-align: center; cursor: pointer; }
+    .preset-btn.active { border-color: var(--accent); background: var(--accent-dark); color: #fff; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #1e293b; }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label { font-size: 0.9rem; }
+    .setting-sub { font-size: 0.72rem; color: var(--muted); display: block; }
+    .stepper { display: flex; align-items: center; gap: 8px; }
+    .step-btn { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: #1e293b; color: var(--text); font-size: 1.15rem; font-weight: 700; }
+    .step-val { min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.9rem; }
+    .toggle-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: #1e293b; color: var(--muted); font-size: 0.8rem; font-weight: 700; cursor: pointer; min-width: 64px; }
+    .toggle-btn.on { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
+
+    .primary-btn { width: 100%; padding: 15px; border: none; border-radius: 12px; background: var(--accent); color: #0b0f17; font-size: 1rem; font-weight: 800; margin-top: 4px; cursor: pointer; }
+    .primary-btn:disabled { opacity: 0.45; }
+    .download-btn { background: var(--ok); color: #052e16; margin-top: 10px; display: none; }
+    .progress-wrap { width: 100%; height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 8px; display: none; }
+    .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.08s linear; }
+    .stats-grid { display: none; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .stat-box { background: #0f1623; border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
+    .stat-box span { display: block; font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+    .stat-box strong { font-size: 0.9rem; color: var(--text); font-variant-numeric: tabular-nums; }
+    .hint { font-size: 0.74rem; color: var(--muted); margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>A350 Pocket Slicer</h1>
+    <span class="badge">v4.2 · Plain Input</span>
+  </header>
+
+  <div id="status">v4.2 ready. Tap the file box below to pick an .stl or .zip.</div>
+
+  <div class="card">
+    <p class="card-title">1. Load STL or Thingiverse ZIP</p>
+    <input type="file" id="fileInput" style="display:block;width:100%;padding:14px;background:#0f1623;color:#f1f5f9;border:2px dashed #38bdf8;border-radius:12px;font-size:16px;" />
+    <div id="stlList" class="stl-list"></div>
+  </div>
+
+  <div class="card">
+    <p class="card-title">
+      <span>Build Plate Preview</span>
+      <span style="font-weight:400;font-size:0.7rem;">Drag to spin · Pinch to zoom</span>
+    </p>
+    <div id="previewWrap">
+      <span id="estPill"></span>
+      <button class="mini-btn cam-reset" onclick="resetCamera()">Reset View</button>
+      <span id="previewDims">No model loaded</span>
+    </div>
+
+    <div class="transform-row">
+      <button class="mini-btn" onclick="rotateZ90()">Rotate 90°</button>
+      <button class="mini-btn" onclick="flipX180()">Flip Upside Down</button>
+      <button class="mini-btn" onclick="resetScale()">Reset 100%</button>
+    </div>
+
+    <div class="slider-wrap">
+      <div class="slider-head">
+        <span>Toy Scale Slider</span>
+        <strong id="val-scale">100% (Exact)</strong>
+      </div>
+      <input type="range" id="scaleSlider" min="15" max="250" step="1" value="100" oninput="onScaleSlide(this.value)" />
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="card-title">2. Preset</p>
+    <div class="presets">
+      <button class="preset-btn active" data-preset="standard">Standard PLA<br/>0.20 mm · 50 mm/s</button>
+      <button class="preset-btn" data-preset="dumpling">Smooth / Detail<br/>0.12 mm · 35 mm/s</button>
+      <button class="preset-btn" data-preset="draft">Fast Draft<br/>0.28 mm · 65 mm/s</button>
+      <button class="preset-btn" data-preset="hinge">Print-in-Place<br/>0.20 mm · 45 mm/s</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="card-title">3. First Layer, Speed &amp; Strength</p>
+    <div class="setting-row">
+      <div class="setting-label">First-Layer Z-Offset<span class="setting-sub">Raise (+) to stop smushing PLA</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adj('zOffset', -0.05, -0.20, 0.30)">−</button>
+        <span class="step-val" id="val-zOffset">+0.05</span>
+        <button class="step-btn" onclick="adj('zOffset', 0.05, -0.20, 0.30)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Nozzle Size<span class="setting-sub">Switch to 0.6 mm for faster prints</span></div>
+      <button class="toggle-btn" id="nozzleBtn" onclick="toggleNozzle()">0.4 mm</button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Walls (Perimeters)<span class="setting-sub">2 walls = cleaner finish &amp; stronger</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adj('walls', -1, 1, 4)">−</button>
+        <span class="step-val" id="val-walls">2</span>
+        <button class="step-btn" onclick="adj('walls', 1, 1, 4)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Auto-Reinforce Thin Spots<span class="setting-sub">2× infill on narrow necks/joints</span></div>
+      <button class="toggle-btn on" id="reinforceBtn" onclick="toggleReinforce()">ON</button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Adaptive Layers<span class="setting-sub">Fast thick base, smooth thin top</span></div>
+      <button class="toggle-btn" id="adaptiveBtn" onclick="toggleAdaptive()">OFF</button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Brim (3 mm)<span class="setting-sub">Helps tiny prints stick</span></div>
+      <button class="toggle-btn" id="brimBtn" onclick="toggleBrim()">OFF</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="card-title">4. Fine-Tune</p>
+    <div class="setting-row">
+      <div class="setting-label">Layer Height<span class="setting-sub">Layer 1 stays ≥ 0.20 mm</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adjLayer(-0.04)">−</button>
+        <span class="step-val" id="val-layerHeight">0.20</span>
+        <button class="step-btn" onclick="adjLayer(0.04)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Infill<span class="setting-sub">percent solid inside</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adj('infill', -5, 0, 100)">−</button>
+        <span class="step-val" id="val-infill">20%</span>
+        <button class="step-btn" onclick="adj('infill', 5, 0, 100)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Base Print Speed<span class="setting-sub">Auto-splits walls &amp; infill</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adj('speed', -5, 20, 85)">−</button>
+        <span class="step-val" id="val-speed">50</span>
+        <button class="step-btn" onclick="adj('speed', 5, 20, 85)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Nozzle Temp<span class="setting-sub">°C (PLA: 195–210)</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adj('nozzle', -5, 180, 250)">−</button>
+        <span class="step-val" id="val-nozzle">200°</span>
+        <button class="step-btn" onclick="adj('nozzle', 5, 180, 250)">+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Bed Temp<span class="setting-sub">°C (PLA: 55–65)</span></div>
+      <div class="stepper">
+        <button class="step-btn" onclick="adj('bed', -5, 0, 100)">−</button>
+        <span class="step-val" id="val-bed">60°</span>
+        <button class="step-btn" onclick="adj('bed', 5, 0, 100)">+</button>
+      </div>
+    </div>
+  </div>
+
+  <button id="sliceBtn" class="primary-btn" disabled>Slice for Snapmaker A350</button>
+  <div class="progress-wrap" id="progWrap"><div class="progress-bar" id="progBar"></div></div>
+  <button id="downloadBtn" class="primary-btn download-btn">Download .gcode</button>
+
+  <div class="stats-grid" id="statsGrid">
+    <div class="stat-box"><span>Est. Time</span><strong id="statTime">—</strong></div>
+    <div class="stat-box"><span>Filament</span><strong id="statFil">—</strong></div>
+    <div class="stat-box"><span>Layers / Retr.</span><strong id="statLayers">—</strong></div>
+  </div>
+  <p class="hint">A350 320×350×330 · 9 mm³/s flow cap · Closed loops · Fixed wall normals</p>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    function setStatus(msg, cls = '') { statusEl.textContent = msg; statusEl.className = cls; }
+    window.addEventListener('error', (e) => setStatus('JS Error: ' + e.message, 'err'));
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => {
+        for (const r of regs) r.unregister();
+      }).catch(() => {});
+    }
+
+    const BED_W = 320, BED_D = 350, FILAMENT_D = 1.75;
+    const PLA_G_PER_MM = Math.PI * Math.pow(FILAMENT_D / 2, 2) * 0.00124;
+    const MAX_VOL_FLOW = 9.0;
+    const MIN_LAYER_SEC = 8.0;
+
+    const state = {
+      scale: 100, zOffset: 0.05, nozzleSize: 0.4, walls: 2, layerHeight: 0.20, infill: 20,
+      speed: 50, nozzle: 200, bed: 60, brim: false, reinforce: true, adaptive: false
+    };
+    const PRESETS = {
+      standard: { layerHeight: 0.20, infill: 20, speed: 50, nozzle: 200, bed: 60, walls: 2, brim: false },
+      dumpling: { layerHeight: 0.12, infill: 15, speed: 35, nozzle: 200, bed: 60, walls: 2, brim: true },
+      draft:    { layerHeight: 0.28, infill: 10, speed: 65, nozzle: 205, bed: 60, walls: 2, brim: false },
+      hinge:    { layerHeight: 0.20, infill: 25, speed: 45, nozzle: 200, bed: 60, walls: 3, brim: false }
+    };
+
+    let selectedName = '', rawMesh = null, lastGcode = null;
+    const sliceBtn = document.getElementById('sliceBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const stlListEl = document.getElementById('stlList');
+    const progWrap = document.getElementById('progWrap');
+    const progBar = document.getElementById('progBar');
+    const statsGrid = document.getElementById('statsGrid');
+    const previewDims = document.getElementById('previewDims');
+    const estPill = document.getElementById('estPill');
+    const scaleSlider = document.getElementById('scaleSlider');
+    const wrap = document.getElementById('previewWrap');
+
+    let hasThree = false, scene = null, camera = null, renderer = null, modelGroup = null;
+    let rotZ = 0.55, camDist = 320;
+    function updateCamera() {
+      if (!hasThree) return;
+      camera.position.set(Math.sin(rotZ) * camDist, -Math.cos(rotZ) * camDist, camDist * 0.68);
+      camera.up.set(0, 0, 1);
+      camera.lookAt(0, 0, 15);
+    }
+    function renderScene() { if (hasThree) renderer.render(scene, camera); }
+    window.resetCamera = function() { rotZ = 0.55; camDist = 320; updateCamera(); renderScene(); };
+
+    try {
+      if (typeof THREE !== 'undefined') {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(42, (wrap.clientWidth || 300) / 220, 1, 2000);
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(wrap.clientWidth || 300, 220);
+        wrap.appendChild(renderer.domElement);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+        dirLight.position.set(120, -150, 260);
+        scene.add(dirLight);
+        const grid = new THREE.GridHelper(350, 7, 0x38bdf8, 0x1e293b);
+        grid.rotation.x = Math.PI / 2;
+        scene.add(grid);
+        const bedPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(BED_W, BED_D),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+        );
+        bedPlane.position.z = -0.2;
+        scene.add(bedPlane);
+        hasThree = true;
+        updateCamera();
+        renderScene();
+      }
+    } catch (e) { hasThree = false; }
+
+    let dragX = 0, pinchStart = 0;
+    wrap.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) dragX = e.touches[0].clientX;
+      if (e.touches.length === 2) {
+        pinchStart = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }
+    });
+    wrap.addEventListener('touchmove', e => {
+      if (!hasThree) return;
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        rotZ += (e.touches[0].clientX - dragX) * 0.015;
+        dragX = e.touches[0].clientX;
+      } else if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        if (pinchStart > 0) camDist = Math.max(90, Math.min(550, camDist * (pinchStart / d)));
+        pinchStart = d;
+      }
+      updateCamera();
+      renderScene();
+    }, { passive: false });
+
+    function fmtTime(sec) {
+      const m = Math.max(1, Math.round(sec / 60));
+      const h = Math.floor(m / 60), rm = m % 60;
+      return h > 0 ? `${h}h ${rm}m` : `${rm} min`;
+    }
+
+    function updateQuickEstimate() {
+      if (!rawMesh) return;
+      const s = state.scale / 100;
+      const sx = rawMesh.sizeX * s, sy = rawMesh.sizeY * s, sz = rawMesh.sizeZ * s;
+      const bboxVol = sx * sy * sz * 0.42;
+      const infillRatio = Math.min(1, 0.14 + (state.infill / 100) * 0.7);
+      const effVol = bboxVol * infillRatio;
+      const grams = Math.max(0.5, effVol * 0.00124);
+      const flowRate = Math.min(MAX_VOL_FLOW, state.nozzleSize * state.layerHeight * state.speed * 0.7);
+      const estSec = Math.max(180, (effVol / Math.max(0.4, flowRate)) * 1.45 + 180);
+      estPill.textContent = `~${fmtTime(estSec)} · ~${grams.toFixed(0)}g`;
+      estPill.style.display = 'block';
+    }
+
+    function updatePreview() {
+      if (!rawMesh) return;
+      const s = state.scale / 100;
+      previewDims.textContent = `${(rawMesh.sizeX * s).toFixed(1)} × ${(rawMesh.sizeY * s).toFixed(1)} × ${(rawMesh.sizeZ * s).toFixed(1)} mm`;
+      updateQuickEstimate();
+      if (!hasThree) return;
+      if (modelGroup) scene.remove(modelGroup);
+      const geo = new THREE.BufferGeometry();
+      const verts = new Float32Array(rawMesh.tris.length * 9);
+      let k = 0;
+      for (const t of rawMesh.tris) {
+        for (let i = 0; i < 9; i += 3) {
+          verts[k++] = (t[i] - BED_W / 2) * s;
+          verts[k++] = (t[i + 1] - BED_D / 2) * s;
+          verts[k++] = t[i + 2] * s;
+        }
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      geo.computeVertexNormals();
+      modelGroup = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+      scene.add(modelGroup);
+      renderScene();
+    }
+
+    function renderValues() {
+      scaleSlider.value = state.scale;
+      document.getElementById('val-scale').textContent = state.scale === 100 ? '100% (Exact)' : `${state.scale}%`;
+      document.getElementById('val-zOffset').textContent = (state.zOffset >= 0 ? '+' : '') + state.zOffset.toFixed(2);
+      document.getElementById('val-layerHeight').textContent = s

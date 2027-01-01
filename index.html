@@ -21,10 +21,12 @@
     .badge { font-size: 0.7rem; padding: 4px 8px; border-radius: 999px; background: #1e293b; color: var(--accent); border: 1px solid var(--border); font-weight: 600; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     .card-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
-    .upload-box { display: block; width: 100%; padding: 16px 12px; text-align: center; border: 2px dashed var(--border); border-radius: 12px; background: #0f1623; color: var(--text); cursor: pointer; }
-    .upload-box strong { display: block; font-size: 0.98rem; color: var(--accent); margin-bottom: 2px; }
-    .upload-box span { font-size: 0.8rem; color: var(--muted); }
-    input[type="file"] { display: none; }
+
+    .upload-wrap { position: relative; width: 100%; border: 2px dashed var(--border); border-radius: 12px; background: #0f1623; padding: 18px 12px; text-align: center; overflow: hidden; }
+    .upload-wrap strong { display: block; font-size: 0.98rem; color: var(--accent); margin-bottom: 2px; }
+    .upload-wrap span { font-size: 0.8rem; color: var(--muted); }
+    .upload-wrap input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 2; font-size: 16px; }
+
     .stl-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
     .stl-btn { width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0f1623; color: var(--text); font-size: 0.88rem; }
     .stl-btn.active { border-color: var(--accent); background: #0c2238; }
@@ -73,17 +75,31 @@
 <body>
   <header>
     <h1>A350 Pocket Slicer</h1>
-    <span class="badge">v3.3 · Ready</span>
+    <span class="badge">v4.0 · Pro</span>
   </header>
 
   <div class="card">
     <p class="card-title">1. Load STL or Thingiverse ZIP</p>
-    <label class="upload-box" for="fileInput">
+    <div class="upload-wrap">
       <strong id="fileTitle">Tap to pick .stl or .zip</strong>
-      <span id="fileSub">Auto-extracts ZIPs · Loads at exact 100% size</span>
-    </label>
-    <input type="file" id="fileInput" accept="*/*" />
+      <span id="fileSub">Direct Android file picker · Auto-extracts ZIPs</span>
+      <input type="file" id="fileInput" />
+    </div>
     <div id="stlList" class="stl-list"></div>
   </div>
 
-  
+  <div class="card">
+    <p class="card-title">
+      <span>Build Plate Preview</span>
+      <span style="font-weight:400;font-size:0.7rem;">Drag to spin · Pinch to zoom</span>
+    </p>
+    <div id="previewWrap">
+      <span id="estPill"></span>
+      <button class="mini-btn cam-reset" onclick="resetCamera()">Reset View</button>
+      <span id="previewDims">No model loaded</span>
+    </div>
+
+    <div class="transform-row">
+      <button class="mini-btn" onclick="rotateZ90()">Rotate 90°</button>
+      <button class="mini-btn" onclick="flipX180()">Flip Upside Down</button>
+      <button class="mini-btn" onclick="resetScale()">Reset 1

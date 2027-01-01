@@ -353,47 +353,4 @@
         }
       }
       geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-      geo.computeVertexNormals();
-      modelGroup = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
-      scene.add(modelGroup);
-      renderScene();
-    }
-
-    function renderValues() {
-      scaleSlider.value = state.scale;
-      document.getElementById('val-scale').textContent = state.scale === 100 ? '100% (Exact)' : `${state.scale}%`;
-      document.getElementById('val-zOffset').textContent = (state.zOffset >= 0 ? '+' : '') + state.zOffset.toFixed(2);
-      document.getElementById('val-layerHeight').textContent = state.layerHeight.toFixed(2);
-      document.getElementById('val-walls').textContent = state.walls;
-      document.getElementById('val-infill').textContent = state.infill + '%';
-      document.getElementById('val-speed').textContent = state.speed;
-      document.getElementById('val-nozzle').textContent = state.nozzle + '°';
-      document.getElementById('val-bed').textContent = state.bed + '°';
-      document.getElementById('nozzleBtn').textContent = state.nozzleSize.toFixed(1) + ' mm';
-      document.getElementById('nozzleBtn').classList.toggle('on', state.nozzleSize === 0.6);
-      document.getElementById('brimBtn').textContent = state.brim ? 'ON' : 'OFF';
-      document.getElementById('brimBtn').classList.toggle('on', state.brim);
-      document.getElementById('reinforceBtn').textContent = state.reinforce ? 'ON' : 'OFF';
-      document.getElementById('reinforceBtn').classList.toggle('on', state.reinforce);
-      document.getElementById('adaptiveBtn').textContent = state.adaptive ? 'ON' : 'OFF';
-      document.getElementById('adaptiveBtn').classList.toggle('on', state.adaptive);
-    }
-
-    window.onScaleSlide = function(val) {
-      state.scale = parseInt(val, 10);
-      document.getElementById('val-scale').textContent = state.scale === 100 ? '100% (Exact)' : `${state.scale}%`;
-      updatePreview();
-    };
-    window.resetScale = function() { state.scale = 100; renderValues(); updatePreview(); };
-    window.toggleBrim = function() { state.brim = !state.brim; renderValues(); };
-    window.toggleReinforce = function() { state.reinforce = !state.reinforce; renderValues(); };
-    window.toggleAdaptive = function() { state.adaptive = !state.adaptive; renderValues(); };
-    window.toggleNozzle = function() {
-      state.nozzleSize = state.nozzleSize === 0.4 ? 0.6 : 0.4;
-      if (state.nozzleSize === 0.4 && state.layerHeight > 0.28) state.layerHeight = 0.28;
-      if (state.nozzleSize === 0.6 && state.layerHeight < 0.20) state.layerHeight = 0.32;
-      renderValues(); updateQuickEstimate();
-    };
-    window.adjLayer = function(delta) {
-      const maxLh = state.nozzleSize === 0.6 ? 0.40 : 0.28;
-      state.layerHeight = Math.max(0.08, Math.min(maxLh
+ 
